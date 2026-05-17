@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum EmployeeStatus {
+  ACTIVE
+  PROBATIONARY
+  CONTRACTUAL
+  RESIGNED
+}
+
+enum AssetStatus {
+  AVAILABLE
+  ASSIGNED
+  UNDER_REPAIR
+  RETIRED
+  FLAGGED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RequestType {
+  EQUIPMENT
+  SUPPLY
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  FULFILLED
+}
+
+enum ChecklistType {
+  ONBOARDING
+  OFFBOARDING
+}
+
+enum ChecklistStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+// ─── Core ─────────────────────────────────────────────────────────────────────
+
+model Employee {
+  id              String         @id @default(cuid())
+  bmsCode         String         @unique
+  firstName       String
+  lastName        String
+  email           String?        @unique
+  department      String
+  position        String
+  branch          String
+  employmentType  String
+  status          EmployeeStatus @default(ACTIVE)
+  shiftId         String?
+  shift           Shift?         @relation(fields: [shiftId], references: [id])
+  m365UserId      String?
+  m365Enabled     Boolean        @default(false)
+  assets          Asset[]
+  submittedTickets Ticket[]      @relation("SubmittedTickets")
+  assignedTickets  Ticket[]      @relation("AssignedTickets")
+  requests        Request[]      @relation("RequestedBy")
+  approvedRequests Request[]     @relation("ApprovedBy")
+  checklists      Checklist[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model Shift {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  startTime String
+  endTime   String
+  employees Employee[]
+}
+
+// ─── Asset Tracking ───────────────────────────────────────────────────────────
+
+model Asset {
+  id           String          @id @default(cuid())
+  tag          String          @unique
+  name         String
+  category     String
+  brand        String?
+  model        String?
+  serialNumber String?         @unique
+  status       AssetStatus     @default(AVAILABLE)
+  assignedToId String?
+  assignedTo   Employee?       @relation(fields: [assignedToId], references: [id])
+  transfers    AssetTransfer[]
+  purchaseDate DateTime?
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model AssetTransfer {
+  id             String   @id @default(cuid())
+  assetId        String
+  asset          Asset    @relation(fields: [assetId], references: [id])
+  fromEmployeeId String?
+  toEmployeeId   String?
+  transferredAt  DateTime @default(now())
+  notes          String?
+}
+
+// ─── IT Helpdesk ──────────────────────────────────────────────────────────────
+
+model Ticket {
+  id            String          @id @default(cuid())
+  title         String
+  description   String
+  status        TicketStatus    @default(OPEN)
+  priority      TicketPriority  @default(MEDIUM)
+  submittedById String
+  submittedBy   Employee        @relation("SubmittedTickets", fields: [submittedById], references: [id])
+  assignedToId  String?
+  assignedTo    Employee?       @relation("AssignedTickets", fields: [assignedToId], references: [id])
+  comments      TicketComment[]
+  resolvedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model TicketComment {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+}
+
+// ─── Equipment & Supply Requests ──────────────────────────────────────────────
+
+model Request {
+  id            String        @id @default(cuid())
+  type          RequestType
+  status        RequestStatus @default(PENDING)
+  requestedById String
+  requestedBy   Employee      @relation("RequestedBy", fields: [requestedById], references: [id])
+  approvedById  String?
+  approvedBy    Employee?     @relation("ApprovedBy", fields: [approvedById], references: [id])
+  items         Json
+  notes         String?
+  approvedAt    DateTime?
+  fulfilledAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+// ─── Onboarding / Offboarding ─────────────────────────────────────────────────
+
+model Checklist {
+  id          String          @id @default(cuid())
+  employeeId  String
+  employee    Employee        @relation(fields: [employeeId], references: [id])
+  type        ChecklistType
+  status      ChecklistStatus @default(PENDING)
+  items       ChecklistItem[]
+  createdAt   DateTime        @default(now())
+  completedAt DateTime?
+}
+
+model ChecklistItem {
+  id            String    @id @default(cuid())
+  checklistId   String
+  checklist     Checklist @relation(fields: [checklistId], references: [id])
+  task          String
+  completed     Boolean   @default(false)
+  completedAt   DateTime?
+  completedById String?
+}
+
+// ─── Audit ────────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  module     String
+  targetId   String
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+}
